@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+data/
+output/*
+!output/.gitkeep
+!output/report.html
+!output/report_demo.html

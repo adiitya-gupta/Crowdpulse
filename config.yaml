@@ -1,0 +1,122 @@
+# CrowdPulse configuration
+# Everything the pipeline needs to know about the universe lives here,
+# so adding a ticker or swapping a source never means touching code.
+
+lookback_days: 10          # social + news window required by the brief
+price_history_days: 45     # hourly bars pulled for features / warm-up
+level_history_days: 180    # daily bars used for support / resistance
+bar_interval: 60m          # n+1 = the next hourly bar (see README, "What is n+1")
+
+exchanges:
+  HK:
+    name: Hong Kong Exchange (HKEX)
+    timezone: Asia/Hong_Kong
+    currency: HKD
+    index: "^HSI"
+    session: {open: "09:30", close: "16:00", breaks: [["12:00", "13:00"]]}
+    sources: [lihkg, telegram]
+    telegram_channels:          # public channels, verified on t.me/s/<name> (Nov 2026)
+      - StockIntelligence       # 智能講股 - daily HK stock rankings and flow
+      - hksharkstock            # 鯊魚港股美股 - HK retail stock-tips channel
+      - chinadagudong           # Mirae Asset HK/China equities desk (Korean)
+    tickers:
+      - symbol: "0700.HK"
+        name: Tencent Holdings
+        local_name: 騰訊控股
+        keywords: ["騰訊", "腾讯", "Tencent", "00700", "0700.HK", "$0700", "鵝廠", "텐센트"]
+      - symbol: "9988.HK"
+        name: Alibaba Group
+        local_name: 阿里巴巴
+        keywords: ["阿里巴巴", "阿里", "Alibaba", "09988", "9988.HK", "$BABA", "알리바바"]
+      - symbol: "3690.HK"
+        name: Meituan
+        local_name: 美團
+        keywords: ["美團", "美团", "Meituan", "03690", "3690.HK", "메이투안"]
+      - symbol: "1810.HK"
+        name: Xiaomi Corp
+        local_name: 小米集團
+        keywords: ["小米", "Xiaomi", "01810", "1810.HK", "샤오미"]
+        exclude: ["小米粥"]
+      - symbol: "1211.HK"
+        name: BYD Company
+        local_name: 比亞迪
+        keywords: ["比亞迪", "比亚迪", "BYD", "01211", "1211.HK", "비야디"]
+
+  KR:
+    name: Korea Exchange (KRX)
+    timezone: Asia/Seoul
+    currency: KRW
+    index: "^KS11"
+    session: {open: "09:00", close: "15:30", breaks: []}
+    sources: [naver, telegram]
+    telegram_channels:          # Korean public market channels
+      - tRadarnewsdesk          # Yuanta T-Radar news desk
+      - yuantaresearch
+      - HanaResearch
+      - CTTResearch
+      - corevalue               # 가치투자클럽
+      - KoreaIB
+    tickers:
+      - symbol: "005930.KS"
+        name: Samsung Electronics
+        local_name: 삼성전자
+        naver_code: "005930"
+        keywords: ["삼성전자", "삼전", "Samsung Elec", "005930"]
+        exclude: ["삼성전자우"]
+      - symbol: "000660.KS"
+        name: SK hynix
+        local_name: SK하이닉스
+        naver_code: "000660"
+        keywords: ["SK하이닉스", "하이닉스", "하닉", "SK hynix", "000660"]
+      - symbol: "005380.KS"
+        name: Hyundai Motor
+        local_name: 현대차
+        naver_code: "005380"
+        keywords: ["현대차", "현대자동차", "Hyundai Motor", "005380"]
+        exclude: ["현대차증권"]
+      - symbol: "035720.KS"
+        name: Kakao Corp
+        local_name: 카카오
+        naver_code: "035720"
+        keywords: ["카카오", "Kakao", "035720"]
+        exclude: ["카카오뱅크", "카카오페이", "카카오게임즈", "카뱅", "카카오톡"]
+      - symbol: "086520.KQ"
+        name: EcoPro
+        local_name: 에코프로
+        naver_code: "086520"
+        keywords: ["에코프로", "EcoPro", "086520"]
+        exclude: ["에코프로비엠", "에코프로머티", "에코프로에이치엔"]
+
+# Apify actors (Store IDs). Swap any of these without code changes.
+# Limits below keep one full run at roughly $5-8 of Apify usage; raise them if you have credit.
+apify:
+  naver:
+    actor: hgservices/naver-stock-discussion-scraper
+    max_posts_per_stock: 600        # ~$1 per 1,000 posts; 5 stocks x 600 = ~$3
+  lihkg:
+    actor: claude_code_reviewer/lihkg-scraper-en
+    max_threads_per_keyword: 25
+    fetch_replies: true          # thread replies carry their own timestamps
+    max_threads_for_replies: 30
+    max_replies_per_thread: 150
+    # LIHKG blocks Apify's datacenter IPs ("site block"); residential is the actor's documented fallback
+    proxy: {useApifyProxy: true, apifyProxyGroups: [RESIDENTIAL]}
+  telegram:
+    actor: automation-lab/telegram-scraper
+    max_messages_per_channel: 800
+
+exa:
+  results_per_query: 12
+  max_text_chars: 1500
+
+sentiment:
+  engine: llm             # lexicon | llm  (llm needs ANTHROPIC_API_KEY or OPENAI_API_KEY)
+  bull_threshold: 0.15
+  bear_threshold: -0.15
+
+model:
+  min_train_fraction: 0.5      # walk-forward starts after half the timeline
+  ridge_alpha: 50.0         # strong shrinkage: ~200 training rows, 9 features
+  gbm_refit_every: 6           # bars
+  cost_bps: 10                 # round-trip cost charged on every position change
+  position_hurdle_bps: 15      # forecast must clear this to take a side

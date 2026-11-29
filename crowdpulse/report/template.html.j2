@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retail crowd sentiment, HKEX and KRX, {{ window }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
+<script>{{ plotlyjs|safe }}</script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f3f5f8;
+    --surface: #ffffff;
+    --ink: #17202c;
+    --ink-2: #5b6676;
+    --ink-3: #8b95a3;
+    --hair: #dde2e9;
+    --bull: #257de0;
+    --bull-tint: #e4effc;
+    --bear: #ec4647;
+    --bear-tint: #fde8e8;
+    --neutral: #9aa3af;
+    --warn: #fbb315;
+    --warn-tint: #fff5dc;
+    --font: "IBM Plex Sans", "IBM Plex Sans KR", "Noto Sans TC", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.55 var(--font);
+         font-feature-settings: "tnum" 1; }
+  a { color: var(--bull); text-underline-offset: 2px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--bull); outline-offset: 2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  .synthetic { background: var(--warn-tint); border-bottom: 1px solid #f1d58f; }
+  .synthetic p { margin: 0; padding: 10px 0; font-size: 14px; }
+  .synthetic strong { font-weight: 600; }
+
+  header.mast { padding: 48px 0 32px; }
+  .wordmark { font-size: 14px; font-weight: 600; color: var(--ink-2); margin: 0 0 20px; }
+  .wordmark span { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+                   background: linear-gradient(90deg, var(--bear) 50%, var(--bull) 50%); margin-right: 8px; }
+  h1 { font-size: clamp(30px, 4.2vw, 44px); line-height: 1.12; font-weight: 600; letter-spacing: -0.015em;
+       margin: 0 0 14px; max-width: 22ch; }
+  .meta { color: var(--ink-2); font-size: 14px; margin: 0 0 26px; }
+  .lede { font-size: 18px; line-height: 1.6; max-width: 68ch; margin: 0; }
+  .lede p { margin: 0 0 6px; }
+
+  section { padding: 40px 0 8px; }
+  h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .intro { color: var(--ink-2); max-width: 72ch; margin: 0 0 22px; }
+  h3 { font-size: 17px; font-weight: 600; margin: 0; }
+
+  /* ---- the board ---- */
+  .board { background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; margin-bottom: 28px; overflow: hidden; }
+  .board-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between;
+                padding: 18px 20px 14px; border-bottom: 1px solid var(--hair); }
+  .board-head p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
+  .sorter { display: inline-flex; border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; }
+  .sorter button { font: 500 13px var(--font); color: var(--ink-2); background: var(--surface); border: 0;
+                   padding: 6px 12px; cursor: pointer; }
+  .sorter button + button { border-left: 1px solid var(--hair); }
+  .sorter button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .board table { width: 100%; border-collapse: collapse; }
+  .board th { text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-3); padding: 10px 14px 8px;
+              border-bottom: 1px solid var(--hair); white-space: nowrap; }
+  .board td { padding: 12px 14px; border-bottom: 1px solid var(--hair); vertical-align: middle; }
+  .board tr:last-child td { border-bottom: 0; }
+  .board tbody tr:hover { background: #f8fafc; }
+  .rank { color: var(--ink-3); width: 28px; }
+  .tk a { color: var(--ink); text-decoration: none; font-weight: 600; }
+  .tk a:hover { text-decoration: underline; }
+  .tk small { display: block; color: var(--ink-2); font-size: 13px; font-weight: 400; }
+  .num { text-align: right; white-space: nowrap; }
+  .sub { display: block; font-size: 12px; color: var(--ink-2); }
+  .up { color: var(--bull); } .down { color: var(--bear); }
+  .mbar { width: 130px; }
+  .mbar .track { height: 6px; background: #edf0f4; border-radius: 3px; }
+  .mbar .fill { height: 6px; background: var(--ink-2); border-radius: 3px; }
+  .mbar .lbl { font-size: 13px; margin-top: 4px; }
+  .mood { width: 220px; }
+  .div { position: relative; height: 18px; }
+  .div::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink-3); }
+  .div .bar { position: absolute; top: 4px; height: 10px; border-radius: 0 4px 4px 0; }
+  .div .bar.pos { left: 50%; }
+  .div .bar.neg { right: 50%; border-radius: 4px 0 0 4px; }
+  .div .bar.bull { background: var(--bull); }
+  .div .bar.bear { background: var(--bear); }
+  .div .bar.neutral { background: var(--neutral); }
+  .mood .lbl { font-size: 13px; margin-top: 3px; display: flex; justify-content: space-between; color: var(--ink-2); }
+  .mood .lbl b { font-weight: 600; color: var(--ink); }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 3px; }
+  .pill.LONG { background: var(--bull-tint); color: #1757ac; }
+  .pill.SHORT { background: var(--bear-tint); color: #b42c2d; }
+  .pill.FLAT { background: #eef0f3; color: var(--ink-2); }
+  .lv { font-size: 13px; white-space: nowrap; color: var(--ink-2); }
+  .lv b { color: var(--ink); font-weight: 500; }
+
+  /* ---- ticker cards ---- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr)); gap: 20px; }
+  .card, .panel { min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; padding: 20px 20px 16px; scroll-margin-top: 16px; }
+  .card-top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+  .card-top .px { text-align: right; font-size: 22px; font-weight: 600; line-height: 1.1; }
+  .card-top .px small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); margin-top: 4px; }
+  .card .names small { color: var(--ink-2); font-size: 13px; }
+  dl.kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 18px; margin: 16px 0 6px; }
+  dl.kv div { min-width: 0; }
+  dl.kv dt { font-size: 12px; color: var(--ink-3); }
+  dl.kv dd { margin: 1px 0 0; font-size: 14px; font-weight: 500; }
+  dl.kv dd small { display: block; font-weight: 400; color: var(--ink-2); font-size: 12px; }
+  .chart-cap { font-size: 12px; color: var(--ink-3); margin: 12px 0 0; }
+  .flags { list-style: none; padding: 0; margin: 12px 0 0; }
+  .flags li { font-size: 13px; padding: 7px 10px; background: var(--warn-tint); border-radius: 4px; margin-bottom: 6px; }
+  .flags li::before { content: "!"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+                      background: var(--warn); color: var(--ink); font-weight: 700; font-size: 11px; margin-right: 8px; }
+  .flags b { font-weight: 600; }
+  details { margin-top: 12px; border-top: 1px solid var(--hair); padding-top: 10px; }
+  summary { cursor: pointer; font-size: 14px; font-weight: 500; }
+  .quote { margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--neutral); font-size: 14px; }
+  .quote.bull { border-color: var(--bull); } .quote.bear { border-color: var(--bear); }
+  .quote small { display: block; color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+  .news { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; }
+  .news li { margin-bottom: 6px; }
+  .news small { color: var(--ink-2); }
+
+  /* ---- validation ---- */
+  .panel { background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; padding: 20px; margin-bottom: 20px; overflow-x: auto; }
+  .panel h3 { margin-bottom: 4px; }
+  .panel > p { color: var(--ink-2); font-size: 14px; margin: 0 0 12px; max-width: 72ch; }
+  table.metrics { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.metrics th { font-weight: 500; font-size: 12px; color: var(--ink-3); text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--hair); }
+  table.metrics th:first-child, table.metrics td:first-child { text-align: left; }
+  table.metrics td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--hair); white-space: nowrap; }
+  table.metrics tr.head td { font-weight: 600; background: #f6f8fb; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .verdict { font-size: 16px; max-width: 72ch; }
+
+  /* ---- method ---- */
+  ol.steps { padding-left: 20px; max-width: 78ch; }
+  ol.steps li { margin-bottom: 10px; }
+  ol.steps b { font-weight: 600; }
+  table.lineage { border-collapse: collapse; font-size: 13px; width: 100%; }
+  table.lineage td, table.lineage th { padding: 7px 10px; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: top; }
+  table.lineage td:first-child { white-space: nowrap; }
+  table.lineage th { font-weight: 500; color: var(--ink-3); font-size: 12px; }
+  code { font-size: 13px; background: #eef1f5; padding: 1px 5px; border-radius: 3px; }
+  ul.limits { max-width: 78ch; padding-left: 20px; }
+  ul.limits li { margin-bottom: 8px; }
+
+  footer { padding: 40px 0 60px; color: var(--ink-2); font-size: 13px; }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+    .two { grid-template-columns: 1fr; }
+    .mood { width: 150px; } .mbar { width: 80px; }
+    .hide-sm { display: none; }
+    dl.kv { grid-template-columns: repeat(2, 1fr); }
+    .board { overflow-x: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  @media print { .sorter { display: none; } .card, .panel, .board { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+{% if mode == "demo" %}
+<div class="synthetic"><div class="wrap"><p><strong>Synthetic data.</strong>
+  This copy was produced by <code>python main.py demo</code>: prices are a random walk and posts are generated from templates,
+  with a planted signal so you can see the validation working. None of these numbers describe real markets.
+  Run <code>python main.py run</code> with API keys for the live report.</p></div></div>
+{% endif %}
+
+<header class="mast"><div class="wrap">
+  <p class="wordmark"><span aria-hidden="true"></span>CrowdPulse</p>
+  <h1>What retail traders in Hong Kong and Seoul are saying, and where it points next</h1>
+  <p class="meta">{{ window }} &nbsp;/&nbsp; generated {{ now_hk }} &nbsp;/&nbsp;
+    {{ lineage.posts_total|num(0) }} posts, {{ news_total }} news articles, 10 stocks on two exchanges</p>
+  <div class="lede">{% for l in headline %}<p>{{ l }}</p>{% endfor %}</div>
+</div></header>
+
+<main class="wrap">
+
+<section id="board" aria-labelledby="board-h">
+  <h2 id="board-h">The board</h2>
+  <p class="intro">Each exchange ranked by how much it is being talked about. Mood is the engagement-weighted crowd sentiment
+    in the 48 hours before the last close, from −1 (everyone expects a fall) to +1 (everyone expects a rise). The forecast is for the next
+    hourly bar after the last close; the position only takes a side when the forecast clears trading costs.</p>
+
+  {% for ex in exchanges %}
+  <div class="board" data-board>
+    <div class="board-head">
+      <div><h3>{{ ex.name }}</h3>
+        <p>{% for s in ex.sources %}{{ s|src }}{% if not loop.last %} and {% endif %}{% endfor %}, plus Exa news &nbsp;/&nbsp; {{ ex.n_posts|num(0) }} posts</p></div>
+      <div class="sorter" role="group" aria-label="Sort {{ ex.name }}">
+        <button type="button" data-sort="mentions" aria-pressed="true">Sort by mentions</button>
+        <button type="button" data-sort="mood" aria-pressed="false">Sort by mood</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr>
+        <th class="rank">#</th><th>Stock</th><th class="num">Last price</th><th>Mentions</th><th>Crowd mood, 48h</th>
+        <th class="num">n+1 forecast</th><th>Position</th><th class="hide-sm">Support / resistance</th>
+      </tr></thead>
+      <tbody>
+      {% for r in ex.rows %}
+        <tr data-mentions="{{ r.mentions }}" data-mood="{{ r.sentiment_48h }}">
+          <td class="rank">{{ loop.index }}</td>
+          <td class="tk"><a href="#t-{{ r.ticker|replace('.', '-') }}">{{ r.name }}</a><small>{{ r.local_name }} &nbsp;{{ r.ticker }}</small></td>
+          <td class="num">{{ r.price|price(r.currency) }}
+            <span class="sub {{ 'up' if r.chg_1d > 0 else 'down' if r.chg_1d < 0 }}">{{ r.chg_1d|pct }} today</span></td>
+          <td class="mbar"><div class="track"><div class="fill" style="width: {{ r.m_width }}%"></div></div>
+            <div class="lbl">{{ r.mentions|num(0) }}<span class="sub">{{ r.velocity|num(1) }}x usual pace</span></div></td>
+          <td class="mood">
+            <div class="div" role="img" aria-label="mood {{ r.sentiment_48h|num(2, True) }}">
+              <div class="bar {{ r.s_side }} {{ r.sentiment_48h|tone }}" style="width: {{ r.s_width }}%"></div></div>
+            <div class="lbl"><b>{{ r.sentiment_48h|num(2, True) }} {{ r.direction|lower }}</b><span>{{ r.trend }}</span></div></td>
+          <td class="num">{{ r.pred_close|price(r.currency) }}
+            <span class="sub {{ 'up' if r.pred_ret > 0 else 'down' }}">{{ r.pred_ret|pct(2) }}</span></td>
+          <td><span class="pill {{ r.position }}">{{ r.position }}</span></td>
+          <td class="lv hide-sm">S <b>{{ r.support[0].level|price(r.currency) if r.support else '–' }}</b>
+            &nbsp; R <b>{{ r.resistance[0].level|price(r.currency) if r.resistance else '–' }}</b></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+</section>
+
+<section id="tickers" aria-labelledby="tickers-h">
+  <h2 id="tickers-h">Stock by stock</h2>
+  <p class="intro">The last five sessions of hourly closes, with the n+1 forecast and its 80% error band (from the model's own
+    out-of-sample misses), the nearest support (blue) and resistance (red), and the crowd's mood in each bar underneath.</p>
+  <div class="grid">
+  {% for ex in exchanges %}{% for r in ex.rows %}
+    <article class="card" id="t-{{ r.ticker|replace('.', '-') }}">
+      <div class="card-top">
+        <div class="names"><h3>{{ r.name }}</h3><small>{{ r.local_name }} &nbsp;{{ r.ticker }} &nbsp;/&nbsp; {{ ex.code }}</small></div>
+        <div class="px">{{ r.price|price(r.currency) }} <span style="font-size:13px;font-weight:400;color:var(--ink-2)">{{ r.currency }}</span>
+          <small>close {{ r.last_close_local }} &nbsp;<span class="{{ 'up' if r.chg_1d > 0 else 'down' }}">{{ r.chg_1d|pct }}</span></small></div>
+      </div>
+      <dl class="kv">
+        <div><dt>Crowd direction</dt><dd class="{{ 'up' if r.direction == 'Bullish' else 'down' if r.direction == 'Bearish' }}">{{ r.direction }}, {{ r.trend }}
+          <small>48h {{ r.sentiment_48h|num(2, True) }}, 10 days {{ r.sentiment|num(2, True) }}</small></dd></div>
+        <div><dt>Position</dt><dd><span class="pill {{ r.position }}">{{ r.position }}</span><small>{{ r.confidence }}</small></dd></div>
+        <div><dt>n+1 forecast</dt><dd>{{ r.pred_close|price(r.currency) }} <span class="{{ 'up' if r.pred_ret > 0 else 'down' }}">{{ r.pred_ret|pct(2) }}</span>
+          <small>80% band {{ r.band_low|price(r.currency) }} – {{ r.band_high|price(r.currency) }}</small></dd></div>
+        <div><dt>Support</dt><dd>{% for s in r.support %}{{ s.level|price(r.currency) }}{% if not loop.last %}, {% endif %}{% else %}–{% endfor %}
+          <small>{% if r.support and r.support[0].touches %}{{ r.support[0].touches }} touch{{ 'es' if r.support[0].touches > 1 }}{% else %}pivot S1{% endif %}</small></dd></div>
+        <div><dt>Resistance</dt><dd>{% for s in r.resistance %}{{ s.level|price(r.currency) }}{% if not loop.last %}, {% endif %}{% else %}–{% endfor %}
+          <small>{% if r.resistance and r.resistance[0].touches %}{{ r.resistance[0].touches }} touch{{ 'es' if r.resistance[0].touches > 1 }}{% else %}pivot R1{% endif %}</small></dd></div>
+        <div><dt>Mentions</dt><dd>{{ r.mentions|num(0) }} <small>{{ r.mentions_24h }} in 24h, {{ r.velocity|num(1) }}x usual pace</small></dd></div>
+        <div><dt>Bulls among opinionated posts</dt><dd>{{ r.bull_share|pct(0, False) }}
+          <small>{% for k, v in r.by_source.items() %}{{ k|src }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</small></dd></div>
+        {% if r.holder_n >= 10 %}
+        <div><dt>Verified holders vs others</dt><dd>{{ r.holder_sent|num(2, True) }} vs {{ r.nonholder_sent|num(2, True) }}
+          <small>{{ r.holder_n }} posts by Naver-verified shareholders</small></dd></div>
+        {% endif %}
+        <div><dt>News tone</dt><dd>{{ r.news_sent|num(2, True) }} <small>{{ r.news_n }} articles via Exa</small></dd></div>
+      </dl>
+      {{ r.price_chart|safe }}
+      <p class="chart-cap">Crowd mood per hourly bar, −1 to +1. Overnight posts count toward the next morning's first bar.</p>
+      {{ r.sent_chart|safe }}
+      {% if r.flags %}<ul class="flags">{% for f in r.flags %}<li><b>{{ f[0] }}:</b> {{ f[1] }}</li>{% endfor %}</ul>{% endif %}
+      {% if r.pending_n %}<p class="chart-cap">{{ r.pending_n }} posts since the last close (mood {{ r.pending_sent|num(2, True) }}) aren't in this forecast yet.</p>{% endif %}
+      <details><summary>Posts moving the mood, and the latest news</summary>
+        {% for p in r.top_posts %}
+        <blockquote class="quote {{ 'bull' if p.label == 'bullish' else 'bear' if p.label == 'bearish' else '' }}">{{ p.text }}
+          <small>{{ p.source|src }}, score {{ p.sentiment|num(2, True) }}{% if p.url %}, <a href="{{ p.url }}" target="_blank" rel="noopener">open post</a>{% endif %}</small></blockquote>
+        {% endfor %}
+        {% if r.news_items %}<ul class="news">{% for n in r.news_items %}
+          <li><a href="{{ n.url }}" target="_blank" rel="noopener">{{ n.title }}</a> <small>{{ n.published_at.strftime('%d %b') }}, tone {{ n.sentiment|num(2, True) }}</small></li>
+        {% endfor %}</ul>{% endif %}
+      </details>
+    </article>
+  {% endfor %}{% endfor %}
+  </div>
+</section>
+
+<section id="validation" aria-labelledby="val-h">
+  <h2 id="val-h">Does the forecast work?</h2>
+  <p class="intro">Every number below is out of sample. The model was refit at each hourly decision point using only bars whose
+    outcome was already known, then asked about the next bar. The headline model was fixed before any results were seen;
+    the others are there to beat or to explain it.</p>
+
+  {% set h = (metrics|selectattr('model', 'equalto', headline_model)|first) %}
+  {% set nv = (metrics|selectattr('model', 'equalto', 'naive')|first) %}
+  {% set rp = (metrics|selectattr('model', 'equalto', 'ridge_price')|first) %}
+  <div class="panel">
+    <p class="verdict">Over {{ h.hit_n }} out-of-sample bars, the headline model called direction correctly
+      <b>{{ h.hit_rate|pct(1, False) }}</b> of the time (one-sided binomial p = {{ h.hit_p_value|num(3) }}),
+      with a rank correlation to the realised return of {{ h.ic_spearman|num(3, True) }}.
+      Its average error was {{ h.mae_bps|num(1) }} bps against {{ nv.mae_bps|num(1) }} bps for "next price = last price"
+      (Diebold–Mariano p = {{ h.dm_p_value|num(2) }}{% if h.dm_p_value < 0.05 %}, so the gap is {{ 'a real improvement' if h.mae_bps < nv.mae_bps else 'real, and in the wrong direction' }}{% endif %}).
+      {% if h.ic_spearman > rp.ic_spearman %}Adding sentiment improved the ranking over the price-only version (IC {{ rp.ic_spearman|num(3, True) }}).
+      {% else %}Adding sentiment did not improve on the price-only version (IC {{ rp.ic_spearman|num(3, True) }}), and the report says so rather than hiding it.{% endif %}
+    </p>
+    <table class="metrics">
+      <thead><tr><th>Model</th><th>Mean abs. error</th><th>RMSE</th><th>Direction right</th><th>p (vs coin flip)</th>
+        <th>IC</th><th>R² vs naive</th><th>DM p</th><th>Trades</th><th>Avg trade</th><th>Total, after costs</th></tr></thead>
+      <tbody>{% for m in metrics %}
+        <tr class="{{ 'head' if m.model == headline_model }}">
+          <td>{{ m.model|mlabel }}</td><td>{{ m.mae_bps|num(1) }} bps</td><td>{{ m.rmse_bps|num(1) }} bps</td>
+          <td>{{ m.hit_rate|pct(1, False) }}</td><td>{{ m.hit_p_value|num(3) }}</td><td>{{ m.ic_spearman|num(3, True) }}</td>
+          <td>{{ m.oos_r2_vs_naive|pct(1) }}</td><td>{{ m.dm_p_value|num(2) }}</td><td>{{ m.trades }}</td>
+          <td>{{ m.avg_trade_bps|num(1, True) }} bps</td><td>{{ (m.total_pnl_pct / 100)|pct(1) }}</td>
+        </tr>{% endfor %}</tbody>
+    </table>
+    <p class="chart-cap">IC: Spearman rank correlation between forecast and realised next-bar return. R² vs naive: share of squared error
+      removed relative to predicting no change. DM: Diebold–Mariano test of equal squared error against naive. Trading columns go long or
+      short when the forecast exceeds {{ settings.model.position_hurdle_bps }} bps and charge {{ settings.model.cost_bps }} bps on every position change.</p>
+  </div>
+
+  <div class="two">
+    <div class="panel"><h3>Paper P&amp;L, equal-weighted across stocks</h3>
+      <p>Cumulative % return of trading each model's signal, after costs. The headline model is in black.</p>
+      {{ pnl_chart|safe }}</div>
+    {% if placebo %}<div class="panel"><h3>Placebo test: real chatter vs shuffled chatter</h3>
+      <p>{{ placebo.runs }} reruns with the sentiment features shuffled in time inside each stock. If the real line doesn't sit
+        to the right of the grey pile, the sentiment edge is not distinguishable from luck. Here p = {{ placebo.p_value|num(2) }}.</p>
+      {{ placebo_chart|safe }}</div>{% endif %}
+  </div>
+  <div class="two">
+    <div class="panel"><h3>What moves the forecast</h3>
+      <p>Final model weights, in basis points of next-bar return per one standard deviation of each input.</p>
+      {{ coef_chart|safe }}</div>
+    <div class="panel"><h3>By exchange</h3>
+      <p>Headline model, out of sample.</p>
+      <table class="metrics"><thead><tr><th>Exchange</th><th>Bars</th><th>Model error</th><th>Naive error</th><th>Direction right</th></tr></thead>
+      <tbody>{% for e in by_exchange %}<tr><td>{{ e.exchange }}</td><td>{{ e.n }}</td><td>{{ e.mae_bps|num(1) }} bps</td>
+        <td>{{ e.naive_mae_bps|num(1) }} bps</td><td>{{ e.hit_rate|pct(1, False) }}</td></tr>{% endfor %}</tbody></table>
+      <h3 style="margin-top:22px">Live check</h3>
+      {% if live_check %}
+        <p style="color:var(--ink-2);font-size:14px">Forecasts written down before the bar printed, then scored by <code>python main.py check</code>.</p>
+        <table class="metrics"><tbody>
+          <tr><td>Forecasts scored</td><td>{{ live_check.n }}</td></tr>
+          <tr><td>Model mean abs. error</td><td>{{ live_check.mape_pct|num(3) }}%</td></tr>
+          <tr><td>Naive mean abs. error</td><td>{{ live_check.naive_mape_pct|num(3) }}%</td></tr>
+          <tr><td>Direction right</td><td>{{ live_check.direction_hit|pct(0, False) }}</td></tr>
+        </tbody></table>
+      {% else %}
+        <p style="color:var(--ink-2);font-size:14px">This run's forecasts are saved to <code>output/forecast_log.csv</code>.
+          After the next bar closes, <code>python main.py check</code> fills in what actually happened.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section id="method" aria-labelledby="method-h">
+  <h2 id="method-h">How this was built</h2>
+  <ol class="steps">
+    <li><b>Collect.</b> Apify actors scrape {% for ex in exchanges %}{% for s in ex.sources %}{{ s|src }}{% if not loop.last %} and {% endif %}{% endfor %} for {{ ex.code }}{% if not loop.last %}; {% endif %}{% endfor %},
+      for the last {{ settings.lookback_days }} days, by stock code, cashtag and local-language keywords. Exa returns recent news per stock in English and the local language.
+      Yahoo Finance supplies hourly and daily bars.</li>
+    <li><b>Clean.</b> Every source is mapped to one schema with UTC timestamps. Naver's automatic price alerts and CleanBot-flagged posts are dropped,
+      copy-paste duplicates are kept once, and keyword exclusions stop 카카오뱅크 from counting as Kakao.</li>
+    <li><b>Score.</b> {% if lineage.sentiment_engine == 'llm' %}Each post gets a −1 to +1 score from an LLM asked for the author's
+      expected price direction, with Korean and Cantonese trading slang spelled out in the prompt. A retail-slang lexicon runs alongside as a check
+      {% else %}Each post gets a −1 to +1 score from a retail-slang lexicon covering Korean, Cantonese and English{% endif %}
+      (engine: {{ lineage.sentiment_engine }}{% if lineage.engine_agreement %}; lexicon and LLM agreed on direction for {{ lineage.engine_agreement.direction_agreement|pct(0, False) }} of {{ lineage.engine_agreement.n }} posts{% endif %}).
+      Engagement (likes, views, reposts, followers) sets each post's weight on a log scale.</li>
+    <li><b>Align.</b> A post written at time t counts toward the first bar that closes after t. Features for a bar only see posts written before it closed,
+      and the target is the following bar. A unit test corrupts all future data and checks that no earlier feature changes.</li>
+    <li><b>Model.</b> Ridge regression on five price inputs and four sentiment inputs, evaluated walk-forward with purging, against naive,
+      price-only, sentiment-only and gradient-boosting benchmarks, then a placebo test.</li>
+    <li><b>Forecast and log.</b> The model is refit on all known outcomes to forecast each stock's next bar. Forecasts are appended to a log
+      and scored later against real prints.</li>
+  </ol>
+
+  <div class="panel"><h3>Data lineage</h3>
+    <p>Enough to reproduce this run: actor IDs, run IDs and counts.</p>
+    <table class="lineage">
+      <thead><tr><th>Step</th><th>Actor or API</th><th>Run</th><th>Items</th></tr></thead>
+      <tbody>
+      {% for a in lineage.apify_runs %}<tr><td>Apify</td><td><code>{{ a.actor }}</code></td><td>{{ a.run_id }}</td><td>{{ a['items'] }}</td></tr>{% endfor %}
+      {% if not lineage.apify_runs %}<tr><td>Apify</td><td><code>{{ settings.apify.naver.actor }}</code>, <code>{{ settings.apify.lihkg.actor }}</code>, <code>{{ settings.apify.telegram.actor }}</code></td><td>not run (demo)</td><td>–</td></tr>{% endif %}
+      <tr><td>Exa</td><td><code>POST api.exa.ai/search</code>, category news</td><td>{{ lineage.exa_calls|length }} queries</td><td>{{ news_total }} articles kept</td></tr>
+      {% for k, v in src_counts.items() %}<tr><td>Posts kept</td><td>{{ k[0] }} {{ k[1]|src }}</td><td></td><td>{{ v|num(0) }}</td></tr>{% endfor %}
+      <tr><td>Model table</td><td>hourly bars inside the window</td><td></td><td>{{ lineage.model_rows }} rows, {{ lineage.oos_predictions }} out-of-sample predictions</td></tr>
+      {% for e in lineage.errors %}<tr><td>Error</td><td colspan="3">{{ e }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3 style="margin:28px 0 8px">Limits worth knowing</h3>
+  <ul class="limits">
+    <li>Ten days of chatter is a small sample: roughly 7 trading sessions, a few hundred out-of-sample bars across ten stocks.
+      A real but modest edge can easily fail to reach significance here, and an apparent one can be luck. The placebo test is there for that reason.</li>
+    <li>Lexicon scoring is transparent and free but misses sarcasm. Setting <code>sentiment.engine: llm</code> re-scores with an LLM and reports how often the two agree.</li>
+    <li>Telegram channels lean towards brokers and news desks, so they read more like professional flow than retail mood. LIHKG and Naver are the retail voice.</li>
+    <li>Forecasts are made as of the last bar close. Posts written after it are counted and shown, but they wait for the next run.</li>
+    <li>SHORT is a model view, not a trade instruction: short selling in Hong Kong is limited to designated securities, and Korea has its own rules.</li>
+  </ul>
+</section>
+</main>
+
+<footer><div class="wrap">Research output, not investment advice. Built with Python, Apify, Exa and Yahoo Finance.
+  Source and instructions in the repository README.</div></footer>
+
+<script>
+document.querySelectorAll("[data-board]").forEach(board => {
+  const body = board.querySelector("tbody");
+  board.querySelectorAll("[data-sort]").forEach(btn => btn.addEventListener("click", () => {
+    const key = btn.dataset.sort;
+    const rows = [...body.rows].sort((a, b) => parseFloat(b.dataset[key]) - parseFloat(a.dataset[key]));
+    rows.forEach((r, i) => { r.querySelector(".rank").textContent = i + 1; body.appendChild(r); });
+    board.querySelectorAll("[data-sort]").forEach(b => b.setAttribute("aria-pressed", b === btn));
+  }));
+});
+</script>
+</body>
+</html>
